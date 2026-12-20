@@ -2,13 +2,13 @@
   "expo": {
     "name": "Boundary Cricket Scorer",
     "slug": "boundary-school-cricket",
-    "version": "2.3.2",
+    "version": "2.4.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
       "package": "za.school.boundarycricket",
       "allowBackup": false,
-      "versionCode": 31,
+      "versionCode": 32,
       "adaptiveIcon": {
         "foregroundImage": "./assets/branding/adaptive-foreground-v2.png",
         "backgroundColor": "#101923"

@@ -13,7 +13,7 @@ rmSync(out, { recursive: true, force: true });
 for (const file of files(staging)) { const target=join(out,relative(staging,file)); mkdirSync(join(target,'..'),{recursive:true}); copyFileSync(file,target); }
 mkdirSync(join(out,'icons'),{recursive:true});
 // Supplied square artwork; use Pillow once to prepare the install icon sizes.
-const python = process.env.PYTHON || '/home/james/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3';
+const python = process.env.PYTHON || 'python3'; // needs Pillow
 const icons=spawnSync(python,['-c',`from PIL import Image
 im=Image.open('assets/branding/app-logo-v2.png').convert('RGBA')
 for size in (180,192,512):

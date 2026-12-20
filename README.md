@@ -1,6 +1,10 @@
 # Boundary Cricket Scorer
 
-An original Android-first school cricket scorer built with Expo, React Native, TypeScript and local SQLite. No account, server, paid build service, ads or match feed. Stumps screenshots and recordings informed the workflow; its branding and artwork are not bundled.
+An original Android-first school cricket scorer built with Expo, React Native, TypeScript and local SQLite. Scoring works fully offline with no account; optional live broadcasting to parents uses Firebase. Stumps screenshots and recordings informed the workflow; its branding and artwork are not bundled.
+
+Source: https://github.com/serviledog/Boundary-Cricket-Scorer (private). Current app version: see `package.json`. Development happens on branches with pull requests into `main`; APKs are attached to GitHub Releases rather than committed. The latest review and its fixes are in [docs/REVIEW-2026-12-20.md](docs/REVIEW-2026-12-20.md).
+
+> Sections below describe the history of earlier releases and may lag behind the current version.
 
 ## Install version 1.5.2 (Iowa connection and match deletion)
 
@@ -32,7 +36,8 @@ Match Settings is available from the scoring header. Defaults are 20 overs, six 
 - Odd additional runs swap ends; penalties do not. Over end swaps ends again. Run-out entries specify whether the survivor faces before that over-end swap. Incoming batter faces after other supported dismissals.
 - Byes/leg-byes are not charged to the bowler. A no-ball penalty is charged to the bowler; additional no-ball byes/leg-byes are not. Run-out is not a bowler wicket. Run-out, hit the ball twice and obstructing the field are supported on a no-ball; run-out, stumped, hit wicket and obstructing the field are supported on a wide.
 - Capped overs display as completed overs even if they contain fewer counting balls. CRR uses completed overs plus the current over's counting-ball fraction. Bowler figures use the same completed-over convention for caps.
-- No automatic free hits, fixed batting pairs, last-batter-alone formats, bowling quotas, consecutive-over restrictions, penalties/bonus runs, DLS or rain adjustments. Confirm school-specific rules with the umpire. Wagon wheels, cloud sync and publishing remain outside this version.
+- Bowling quotas (maximum overs per bowler, counted by balls actually bowled) and the no-consecutive-overs rule are enforced. Ending an innings by hand asks why: all out, declared/time, time up (draw) or abandoned (no result).
+- No automatic free hits, fixed batting pairs, last-batter-alone formats, penalties/bonus runs, DLS or rain adjustments. Confirm school-specific rules with the umpire. Wagon wheels, cloud sync and publishing remain outside this version.
 
 ## Saving, recovery and existing matches
 
