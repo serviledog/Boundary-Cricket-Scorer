@@ -652,7 +652,7 @@ test("startup screen shows the supplied logo, title and credit before opening th
     ).length,
   );
   assert.equal(logoImage.props.style.width, logoImage.props.style.height);
-  act(() => t.mock.timers.tick(1499));
+  act(() => t.mock.timers.tick(699));
   assert.equal(
     JSON.stringify(renderer!.toJSON()).includes("Scoring content"),
     false,

@@ -6,7 +6,8 @@ export function StartupGate({ children }: { children: React.ReactNode }) {
   const [show, setShow] = useState(true);
   const { width, height } = useWindowDimensions();
   useEffect(() => {
-    const timer = setTimeout(() => setShow(false), 1500);
+    // Brief brand moment only; the scorer may be reopening the app mid-over.
+    const timer = setTimeout(() => setShow(false), 700);
     return () => clearTimeout(timer);
   }, []);
   if (!show) return <>{children}</>;

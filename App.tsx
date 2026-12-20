@@ -1067,7 +1067,7 @@ function AppContent() {
         (p) =>
           ![s.striker, s.nonStriker].includes(p.id) && !s.batters[p.id]?.out,
       );
-    Alert.alert("Change batsman", "Which current batsman was selected incorrectly?", [
+    Alert.alert("Change batter", "Which current batter was selected incorrectly?", [
       { text: "Cancel", style: "cancel" },
       { text: name(s.striker), onPress: () => change("striker") },
       { text: name(s.nonStriker), onPress: () => change("nonStriker") },
@@ -1325,6 +1325,7 @@ function AppContent() {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Live status"
+      hitSlop={{ top: 6, bottom: 6 }}
       onPress={() => openRootPanel("broadcast")}
       style={{
         minHeight: 36,
@@ -1785,12 +1786,12 @@ function AppContent() {
                                 onTouchEnd={(event) => event.stopPropagation()}
                                 style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, paddingVertical: 4 }}
                               >
-                                <Button title="Switch batsmen' ends" secondary small onPress={() => {
+                                <Button title="Swap batters' ends" secondary small onPress={() => {
                                   commit({ type: "swap" });
                                   setPlayerOptions(null);
                                 }} />
-                                <Button title="Change batsman" secondary small onPress={changeCurrentBatter} />
-                                <Button title="Retire batsman" secondary small onPress={() => {
+                                <Button title="Change batter" secondary small onPress={changeCurrentBatter} />
+                                <Button title="Retire batter" secondary small onPress={() => {
                                   setPlayerOptions(null);
                                   openBetween("Retired not out", true);
                                 }} />
@@ -1835,6 +1836,7 @@ function AppContent() {
                               <Pressable
                                   accessibilityRole="button"
                                   accessibilityLabel="Edit deliveries"
+                                  hitSlop={{ top: 6, bottom: 6 }}
                                   style={{
                                     flex: 1,
                                     minHeight: 36,
@@ -1857,6 +1859,7 @@ function AppContent() {
                             <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel={correction ? "Cancel correction" : "Undo last delivery"}
+                                hitSlop={{ top: 6, bottom: 6 }}
                                 style={{
                                   flex: 1,
                                   minHeight: 36,
@@ -2067,6 +2070,15 @@ function AppContent() {
                     />
                   )
                 )}
+                {s && sides && (
+                  // Screen readers announce each new score without the scorer looking away.
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={{ position: "absolute", width: 1, height: 1, opacity: 0 }}
+                  >
+                    {`${sides.batting.name} ${s.runs} for ${s.wickets}, ${inningsOvers(s)} overs`}
+                  </Text>
+                )}
                 <MatchTabs
                   selected={matchTab}
                   onSelect={setMatchTab}
@@ -2159,7 +2171,7 @@ function AppContent() {
                             />
                           )}
                           {panel === "quickTheme" && (
-                            <Pressable accessibilityRole="button" accessibilityLabel="Back to Match actions" onPress={close} style={{ minWidth: 36, minHeight: 36, alignItems: "center", justifyContent: "center" }}>
+                            <Pressable accessibilityRole="button" accessibilityLabel="Back to Match actions" onPress={close} hitSlop={6} style={{ minWidth: 36, minHeight: 36, alignItems: "center", justifyContent: "center" }}>
                               <Text style={{ color: panelColors.ink, fontSize: 24 }}>‹</Text>
                             </Pressable>
                           )}
@@ -2257,7 +2269,7 @@ function AppContent() {
                                                                                     : "Match actions"))}
                             </Label>}
                           </View>
-                          {panel === "quickTheme" && <Pressable accessibilityRole="button" accessibilityLabel="Done with theme switcher" onPress={() => { panelParent.current = null; setPanel(null); }} style={{ minHeight: 36, minWidth: 44, alignItems: "center", justifyContent: "center" }}><Text style={{ color: panelColors.blue, fontSize: 12, fontWeight: "700" }}>Done</Text></Pressable>}
+                          {panel === "quickTheme" && <Pressable accessibilityRole="button" accessibilityLabel="Done with theme switcher" hitSlop={{ top: 6, bottom: 6 }} onPress={() => { panelParent.current = null; setPanel(null); }} style={{ minHeight: 36, minWidth: 44, alignItems: "center", justifyContent: "center" }}><Text style={{ color: panelColors.blue, fontSize: 12, fontWeight: "700" }}>Done</Text></Pressable>}
                           {panel === "shot" && (
                             <Info title="Shot direction">
                               Tap or drag on the field. Keeper is at the top and
@@ -2659,7 +2671,7 @@ function AppContent() {
                                 <Label muted>
                                   Applies to new matches. Review before starting.
                                 </Label>
-                                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Text style={{ flex: 1, color: panelColors.ink, fontSize: 13 }}>Default players per side</Text><AppTextInput accessibilityLabel="Default players per side" keyboardType="number-pad" selectTextOnFocus value={String(defaultsDraft.playersPerSide)} onChangeText={v => setDefaultsDraft({ ...defaultsDraft, playersPerSide: Number(v) })} style={{ width: 64, minHeight: 38, padding: 6, textAlign: "center", backgroundColor: panelColors.card, color: panelColors.ink, borderWidth: 1, borderColor: panelColors.line, borderRadius: 6 }} /></View>
+                                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Text style={{ flex: 1, color: panelColors.ink, fontSize: 13 }}>Default players per side</Text><AppTextInput accessibilityLabel="Default players per side" keyboardType="number-pad" selectTextOnFocus value={String(defaultsDraft.playersPerSide)} onChangeText={v => { const digits = v.replace(/[^0-9]/g, "").slice(0, 2); if (digits) setDefaultsDraft({ ...defaultsDraft, playersPerSide: Number(digits) }); }} style={{ width: 64, minHeight: 38, padding: 6, textAlign: "center", backgroundColor: panelColors.card, color: panelColors.ink, borderWidth: 1, borderColor: panelColors.line, borderRadius: 6 }} /></View>
                                 <Label>Default ball type</Label>
                                 <View style={ui.row}>
                                   {(
@@ -2944,7 +2956,7 @@ function AppContent() {
                                     <AppTextInput
                                       accessibilityLabel="Runs"
                                       value={runText}
-                                      onChangeText={setRunText}
+                                      onChangeText={(v) => setRunText(v.replace(/[^0-9]/g, "").slice(0, 2))}
                                       keyboardType="number-pad"
                                       selectTextOnFocus
                                       style={{
@@ -3218,7 +3230,7 @@ function AppContent() {
                                       <>
                                         <Button
                                           tile
-                                          title="Switch batsmen' ends"
+                                          title="Swap batters' ends"
                                           secondary
                                           onPress={() =>
                                             commit({ type: "swap" })
@@ -3226,7 +3238,7 @@ function AppContent() {
                                         />
                                         <Button
                                           tile
-                                          title="Change batsman"
+                                          title="Change batter"
                                           secondary
                                           onPress={changeCurrentBatter}
                                         />
@@ -3247,7 +3259,7 @@ function AppContent() {
                                     {!s.ended && s.bowler && (
                                       <Button
                                         tile
-                                        title="Retire batsman"
+                                        title="Retire batter"
                                         secondary
                                         onPress={() =>
                                           openBetween("Retired not out", true)

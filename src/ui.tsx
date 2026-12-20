@@ -78,6 +78,8 @@ export function Button({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
+      // Compact buttons keep their 38 dp look but get a 48 dp touch area.
+      hitSlop={compact && !tile ? { top: 5, bottom: 5 } : undefined}
       style={({ pressed }) => ({
         ...(tile
           ? { width: "47%" as const, flexGrow: 1, minHeight: 72 }

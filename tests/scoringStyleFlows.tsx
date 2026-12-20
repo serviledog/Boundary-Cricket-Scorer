@@ -58,7 +58,7 @@ for (const style of additionalScoringStyles) test(`${style}: actual scoring, ext
   }
   const order=()=>app.root.findAll(n=>n.type===("Pressable" as any)&&/^(Facing|Non-facing) batter /.test(n.props.accessibilityLabel??"")).map(n=>n.props.accessibilityLabel.replace(/^(Facing|Non-facing) batter /,"").split(". Long press")[0]);
   const originalOrder=order();
-  longPress("Batter options. Long press to open.");tap("Switch batsmen' ends");
+  longPress("Batter options. Long press to open.");tap("Swap batters' ends");
   assert.deepEqual(order(),originalOrder);
   assert.equal(events().at(-1)?.type,"swap");
   longPress("Current bowler. Long press to change bowler.");assert.ok(native("Pressable","Change bowler"));
