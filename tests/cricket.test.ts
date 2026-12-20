@@ -784,3 +784,13 @@ test("bowling quota counts balls actually bowled after a mid-over change", () =>
   const full = [opening, ...Array.from({ length: 6 }, () => ball())];
   assert.throws(() => validateEvent(capped, full, { type: "bowler", player: "b1" }), /maximum/);
 });
+
+test("shared text update gives balls left and required rate in a chase, and balls remaining after a win", async () => {
+  const { matchSummary, reportFileName } = await import("../src/reports");
+  const first = [opening, ball(4), ball(1), { type: "end" } as Event, { type: "innings" } as Event];
+  const chase = [...first, { type: "open", striker: "b1", nonStriker: "b2", bowler: "a1" } as Event, ball(2)];
+  // Target 6, 2 scored after 1 of 12 balls: need 4 from 11.
+  assert.match(matchSummary(match, chase), /Target 6\. Need 4 runs from 11 balls \(required rate 2\.18\)\./);
+  assert.match(matchSummary(match, [...chase, ball(4)]), /won by \d+ wickets \(with 10 balls remaining\)/);
+  assert.equal(reportFileName({ ...match, home: { ...match.home, name: "St Mary's U11" } }, "scorecard"), "St-Mary-s-U11-v-School-B-2026-10-11-scorecard.pdf");
+});

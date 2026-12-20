@@ -5,7 +5,7 @@ import * as Files from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as Print from "expo-print";
 import { Backup, serializeBackup } from "./backups";
-import { matchSummary, reportHTML, ballReportHTML } from "./reports";
+import { matchSummary, reportHTML, ballReportHTML, reportFileName } from "./reports";
 const activeEvents = (backup: Backup) =>
   backup.matches[0].events.filter((e) => !e.undone).map((e) => e.event);
 export async function chooseBackupFile(): Promise<string | null> {
@@ -75,13 +75,13 @@ export async function shareScorePDF(
     height: 842,
   });
   if (!Files.cacheDirectory) throw Error("Local file storage is unavailable.");
+  // Named after the match so recipients can tell shared reports apart.
   const uri =
     Files.cacheDirectory +
-    (balls
-      ? "Boundary-ball-by-ball.pdf"
-      : summary
-        ? "Boundary-match-summary.pdf"
-        : "Boundary-scorecard.pdf");
+    reportFileName(
+      backup.matches[0].match,
+      balls ? "ball-by-ball" : summary ? "summary" : "scorecard",
+    );
   try {
     await Files.deleteAsync(uri, { idempotent: true });
     await Files.copyAsync({ from: result.uri, to: uri });

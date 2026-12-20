@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { Button, Card, Label } from "./ui";
 import * as store from "./storage";
@@ -25,10 +25,13 @@ export function MatchExport({
     ),
     [busy, setBusy] = useState(false),
     lock = useRef(false);
-  const backup = store.snapshot(matchId),
-    saved = backup.matches[0],
-    events = saved.events.filter((e) => !e.undone).map((e) => e.event),
-    analysis = analyzeMatch(saved.match, events);
+  // Read and analyse once per match, not on every tap of a report choice.
+  const { backup, saved, events, analysis } = useMemo(() => {
+    const backup = store.snapshot(matchId),
+      saved = backup.matches[0],
+      events = saved.events.filter((e) => !e.undone).map((e) => e.event);
+    return { backup, saved, events, analysis: analyzeMatch(saved.match, events) };
+  }, [matchId]);
   const name = (id: string) =>
     [
       ...analysis.state.match.home.players,

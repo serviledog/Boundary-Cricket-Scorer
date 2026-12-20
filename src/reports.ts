@@ -19,63 +19,78 @@ const rate = (s: ReplayState, i: number) => {
       inn.overBalls / (inn.overs.at(-1)?.ballsPerOver ?? s.rules.ballsPerOver);
   return units ? (inn.runs / units).toFixed(2) : "0.00";
 };
-export function matchSummary(match: Match, events: Event[]): string {
+/** Balls left in the innings under the current rules (approximate if over lengths changed mid-innings). */
+const ballsLeft = (s: ReplayState) =>
+  Math.max(
+    0,
+    (s.rules.overs - s.current.completedOvers) * s.rules.ballsPerOver -
+      s.current.overBalls,
+  );
+/** Shared content for the text update and the summary PDF. */
+export function summaryData(match: Match, events: Event[]) {
   const s = replay(match, events);
-  const lines = [
-    `${s.match.home.name} vs ${s.match.away.name}`,
-    `${s.match.venue} · ${s.match.date}`,
-    s.result ??
-      (s.index === 0 && s.current.ended
-        ? "First innings complete · Match in progress"
-        : "Match in progress"),
-  ];
-  for (const [i, inn] of s.innings.entries()) {
-    lines.push(
-      "",
-      `${teamsFor(s.match, i).batting.name}: ${inn.runs}/${inn.wickets} (${inningsOvers(inn)} overs)`,
-    );
-    const batters = Object.entries(inn.batters)
+  const chaseWon =
+    s.index === 1 && s.current.ended && s.current.runs > s.innings[0].runs;
+  const spare = ballsLeft(s);
+  const status = s.result
+    ? `${s.result}${chaseWon && spare > 0 ? ` (with ${spare} ball${spare === 1 ? "" : "s"} remaining)` : ""}`
+    : s.index === 0 && s.current.ended
+      ? "First innings complete · Match in progress"
+      : "Match in progress";
+  const innings = s.innings.map((inn, i) => ({
+    team: teamsFor(s.match, i).batting.name,
+    score: `${inn.runs}/${inn.wickets}`,
+    overs: inningsOvers(inn),
+    batters: Object.entries(inn.batters)
       .sort((a, b) => b[1].runs - a[1].runs)
-      .slice(0, 3);
-    if (batters.length)
-      lines.push(
-        "Batting: " +
-          batters
-            .map(
-              ([id, b]) =>
-                `${name(s, id)} ${b.runs}${!b.out ? "*" : ""} (${b.balls})`,
-            )
-            .join("; "),
-      );
-    const bowlers = Object.entries(inn.bowlers)
+      .slice(0, 3)
+      .map(([id, b]) => `${name(s, id)} ${b.runs}${!b.out ? "*" : ""} (${b.balls})`),
+    bowlers: Object.entries(inn.bowlers)
       .sort((a, b) => b[1].wickets - a[1].wickets || a[1].runs - b[1].runs)
-      .slice(0, 2);
-    if (bowlers.length)
-      lines.push(
-        "Bowling: " +
-          bowlers
-            .map(
-              ([id, b]) =>
-                `${name(s, id)} ${b.wickets}/${b.runs} (${bowlerOvers(b)} ov)`,
-            )
-            .join("; "),
-      );
+      .slice(0, 2)
+      .map(([id, b]) => `${name(s, id)} ${b.wickets}/${b.runs} (${bowlerOvers(b)} ov)`),
+  }));
+  let chase: string | null = null;
+  if (s.index === 1 && !s.current.ended) {
+    const target = s.innings[0].runs + 1,
+      need = Math.max(0, target - s.current.runs);
+    chase = `Target ${target}. Need ${need} run${need === 1 ? "" : "s"}`;
+    if (spare > 0)
+      chase += ` from ${spare} ball${spare === 1 ? "" : "s"} (required rate ${((need * s.rules.ballsPerOver) / spare).toFixed(2)})`;
+    chase += ".";
   }
-  if (s.index === 1 && !s.current.ended)
-    lines.push(
-      "",
-      `Target ${s.innings[0].runs + 1}; ${Math.max(0, s.innings[0].runs + 1 - s.current.runs)} runs required.`,
-    );
-  if (
-    s.innings.some((inn) =>
-      Object.values(inn.batters).some((b) => b.creditedExtras > 0),
-    )
-  )
-    lines.push(
-      "Junior extra credit included in batter figures; team total counts extras once.",
-    );
+  const credit = s.innings.some((inn) =>
+    Object.values(inn.batters).some((b) => b.creditedExtras > 0),
+  );
+  return {
+    title: `${s.match.home.name} vs ${s.match.away.name}`,
+    place: `${s.match.venue} · ${s.match.date}`,
+    status,
+    innings,
+    chase,
+    note: credit
+      ? "Junior extra credit included in batter figures; team total counts extras once."
+      : null,
+  };
+}
+export function matchSummary(match: Match, events: Event[]): string {
+  const d = summaryData(match, events);
+  const lines = [d.title, d.place, d.status];
+  for (const inn of d.innings) {
+    lines.push("", `${inn.team}: ${inn.score} (${inn.overs} overs)`);
+    if (inn.batters.length) lines.push("Batting: " + inn.batters.join("; "));
+    if (inn.bowlers.length) lines.push("Bowling: " + inn.bowlers.join("; "));
+  }
+  if (d.chase) lines.push("", d.chase);
+  if (d.note) lines.push(d.note);
   lines.push("Boundary School Cricket · Saved score at time of sharing");
   return lines.join("\n");
+}
+/** Safe file name for shared reports, e.g. "Hawks-v-Owls-2026-05-14-scorecard.pdf". */
+export function reportFileName(match: Match, kind: string, extension = "pdf") {
+  const part = (v: string) =>
+    v.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "Team";
+  return `${part(match.home.name)}-v-${part(match.away.name)}-${part(match.date)}-${kind}.${extension}`;
 }
 export const escapeHTML = (v: unknown) =>
   String(v)
@@ -104,7 +119,15 @@ export function reportHTML(
     s = analysis.state,
     e = escapeHTML;
   const content = summary
-    ? `<h1>Match summary</h1><pre>${e(matchSummary(match, events))}</pre>`
+    ? (() => {
+        const d = summaryData(match, events);
+        return `<p class="note">Match summary</p><h1>${e(d.title)}</h1><p>${e(d.place)}</p><p class="banner">${e(d.status)}</p>${d.innings
+          .map(
+            (inn) =>
+              `<section class="box"><h2>${e(inn.team)} <span>${e(inn.score)} <small>(${e(inn.overs)} overs)</small></span></h2>${inn.batters.length ? `<p><strong>Batting</strong> ${e(inn.batters.join(" · "))}</p>` : ""}${inn.bowlers.length ? `<p><strong>Bowling</strong> ${e(inn.bowlers.join(" · "))}</p>` : ""}</section>`,
+          )
+          .join("")}${d.chase ? `<p class="result">${e(d.chase)}</p>` : ""}${d.note ? `<p class="note">${e(d.note)}</p>` : ""}`;
+      })()
     : `<h1>Match scorecard</h1><h2>${e(s.match.home.name)} vs ${e(s.match.away.name)}</h2><p>${e(s.match.venue)} · ${e(s.match.date)} · ${e(s.match.ballType)}</p><p>Toss: ${e(s.match.toss === s.match.home.id ? s.match.home.name : s.match.away.name)} chose to ${s.match.decision}.</p><p class="result">${e(s.result ?? "Match in progress")}</p>` +
       s.innings
         .map((inn, i) => {
@@ -125,7 +148,7 @@ export function reportHTML(
                 return `<tr><td><strong>${e(name(s, id))}</strong><small>${e(dismissal({ ...s, innings: [inn] }, id))}${b?.creditedExtras ? ` · Includes ${b.creditedExtras} junior extra credit` : ""}</small></td><td>${b?.runs ?? 0}</td><td>${b?.balls ?? 0}</td><td>${b?.fours ?? 0}</td><td>${b?.sixes ?? 0}</td><td>${b?.balls ? ((100 * b.runs) / b.balls).toFixed(1) : "-"}</td></tr>`;
               })
               .join("") +
-            `</tbody></table><p>Extras ${Object.values(inn.extras).reduce((a, b) => a + b, 0)} (Wd ${inn.extras.wide}, Nb ${inn.extras.noBall}, B ${inn.extras.bye}, Lb ${inn.extras.legBye})</p><p class="result">Total ${inn.runs}/${inn.wickets} (${inningsOvers(inn)} overs)</p>${credits ? `<p class="note">${credits} extras are also credited to batters. Counted once in the team total.</p>` : ""}<p class="note">Yet to bat: ${e(
+            `</tbody></table><p>Extras ${Object.values(inn.extras).reduce((a, b) => a + b, 0)} (Wd ${inn.extras.wide}, Nb ${inn.extras.noBall}, B ${inn.extras.bye}, Lb ${inn.extras.legBye})</p><p class="result">Total ${inn.runs}/${inn.wickets} (${inningsOvers(inn)} overs)</p>${credits ? `<p class="note">${credits} extras are also credited to batters. Counted once in the team total.</p>` : ""}<p class="note">${inn.ended ? "Did not bat" : "Yet to bat"}: ${e(
               batting.players
                 .filter((p) => !order.includes(p.id))
                 .map((p) => p.name)
@@ -148,7 +171,7 @@ export function reportHTML(
           );
         })
         .join("");
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:16mm}body{font-family:Arial,sans-serif;font-size:11px;color:#162b40;margin:0}h1{font-size:25px;margin:0 0 12px;color:#164fc4}h2{font-size:18px;margin:20px 0 8px}h3{font-size:13px;margin:14px 0 8px}p{line-height:1.5}pre{font-family:Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}table{width:100%;border-collapse:collapse;margin:8px 0;table-layout:auto}th,td{padding:7px 6px;border-bottom:1px solid #ced8e3;text-align:right;vertical-align:top}th{background:#e8f0ff}th:first-child,td:first-child{text-align:left}small{display:block;color:#506277;font-weight:normal;margin-top:3px}thead{display:table-header-group}tr{break-inside:avoid}.result{font-size:15px;font-weight:bold}.note,footer{color:#506277;font-size:10px}footer{margin-top:20px;border-top:1px solid #ced8e3;padding-top:8px}</style></head><body>${content}<footer>Boundary School Cricket · Offline school scoring · Saved figures at time of sharing</footer></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:16mm}body{font-family:Arial,sans-serif;font-size:11px;color:#162b40;margin:0}h1{font-size:25px;margin:0 0 12px;color:#164fc4}h2{font-size:18px;margin:20px 0 8px}h3{font-size:13px;margin:14px 0 8px}p{line-height:1.5}pre{font-family:Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}table{width:100%;border-collapse:collapse;margin:8px 0;table-layout:auto}th,td{padding:7px 6px;border-bottom:1px solid #ced8e3;text-align:right;vertical-align:top}th{background:#e8f0ff}th:first-child,td:first-child{text-align:left}small{display:block;color:#506277;font-weight:normal;margin-top:3px}thead{display:table-header-group}tr{break-inside:avoid}.result{font-size:15px;font-weight:bold}.banner{font-size:17px;font-weight:bold;background:#e8f0ff;border-left:5px solid #164fc4;padding:10px 12px}.box{border:1px solid #ced8e3;border-radius:8px;padding:4px 14px;margin:12px 0}.box h2{display:flex;justify-content:space-between}.box small{display:inline;font-size:12px}.note,footer{color:#506277;font-size:10px}footer{margin-top:20px;border-top:1px solid #ced8e3;padding-top:8px}</style></head><body>${content}<footer>Boundary School Cricket · Offline school scoring · Saved figures at time of sharing</footer></body></html>`;
 }
 
 export function ballReportHTML(match: Match, events: Event[]): string {
