@@ -13,6 +13,8 @@ export type Publication = {
   checkedAt?: number;
   lastError?: string;
   lastErrorKind?: "score" | "link";
+  /** True when `fingerprint` is known to match the published copy, so only changes need sending. */
+  patchBase?: boolean;
   syncing?: boolean;
 };
 export type Publications = Record<string, Publication>;
@@ -39,6 +41,7 @@ export async function syncPublications(
         await client.publish(r.id, null);
         r.removePending = false;
         r.fingerprint = undefined;
+        r.patchBase = false;
         r.paused = false;
         r.pauseAcknowledged = false;
         r.checkedAt = Date.now();
@@ -53,7 +56,8 @@ export async function syncPublications(
           continue;
         }
         // Freeze the acknowledged public score; never send balls recorded after pausing.
-        score = { ...JSON.parse(r.fingerprint), broadcastPaused: true, ...(load(local,r.initials)?.directory ? {directory:load(local,r.initials)!.directory} : {}) };
+        const directory = load(local, r.initials)?.directory;
+        score = { ...JSON.parse(r.fingerprint), broadcastPaused: true, ...(directory ? { directory } : {}) };
       } else score = load(local, r.initials);
       if (!score) continue;
       const fingerprint = JSON.stringify(score);
@@ -62,11 +66,18 @@ export async function syncPublications(
         client.checkPublished &&
         Date.now() - (r.checkedAt ?? 0) > 30000
       ) {
-        if (!(await client.checkPublished(r.id))) r.fingerprint = undefined;
+        if (!(await client.checkPublished(r.id))) {
+          r.fingerprint = undefined;
+          r.patchBase = false;
+        }
         r.checkedAt = Date.now();
       }
       if (fingerprint !== r.fingerprint) {
-        await client.publish(r.id, score);
+        const previous =
+          r.patchBase && r.fingerprint ? JSON.parse(r.fingerprint) : undefined;
+        r.patchBase = false; // until this write is confirmed
+        await client.publish(r.id, score, previous);
+        r.patchBase = true;
         r.fingerprint = fingerprint;
         r.lastSent = Date.now();
         r.checkedAt = Date.now();

@@ -1,7 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { getRandomBytesAsync } from "expo-crypto";
-import { FirebaseConfig, LiveSession, publicScore } from "./liveScore";
+import { FirebaseConfig, LiveSession, publicScore, scorePatch } from "./liveScore";
 import type { Event, Match, Team } from "./cricket";
 
 export type BroadcastMode = "off" | "private" | "public";
@@ -18,6 +18,8 @@ export class OpenLive {
   private pending: Promise<string> | null = null;
   private knownTeams = new Map<string, LinkedTeam>();
   private claimed = new Set<string>();
+  /** Last score payload this device wrote and the service accepted, per broadcast. */
+  private published = new Map<string, unknown>();
   constructor(readonly config: FirebaseConfig, private fetcher: typeof fetch = (input, init) => fetch(input, init)) {}
   private async request(url: string, init: RequestInit = {}) {
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 15000);
@@ -113,15 +115,24 @@ export class OpenLive {
     if (!/^live-[a-z0-9-]{12,100}$/.test(id)) throw Error("Invalid broadcast identifier.");
     const uid = await this.uid();
     if (!this.claimed.has(id)) { await this.db(`owners/${id}`, "PUT", uid); this.claimed.add(id); }
-    if (mode === "off") { await this.db("", "PATCH", { [`matches/${id}`]: null, [`catalog/${id}`]: null }); return; }
+    if (mode === "off") { this.published.delete(id); await this.db("", "PATCH", { [`matches/${id}`]: null, [`catalog/${id}`]: null }); return; }
     const home = await this.team(match.home), away = await this.team(match.away);
     const score = publicScore(match, events, names === "surname" ? "surname" : false);
     const current = score.innings[score.index];
     // Summary is deliberately assembled separately: no player labels, shots or IDs.
     const summary = { home: score.home, away: score.away, date: score.date, status: score.status, result: score.result, runs: current.runs, wickets: current.wickets, overs: current.overs, batting: current.team, visibility: mode, homeTeam: home.id, awayTeam: away.id, updatedAt: { ".sv": "timestamp" } };
+    const stamp = { ".sv": "timestamp" };
+    const payload = JSON.parse(JSON.stringify({ visibility: mode, homeTeam: home.id, awayTeam: away.id, score }));
+    // After a confirmed write only the changed paths are sent (a new ball is one row, not the whole match).
+    const previous = this.published.get(id);
+    const patch = previous ? scorePatch(previous, payload, `matches/${id}`) : null;
+    this.published.delete(id); // until this write is confirmed
     await this.db("", "PATCH", {
-      [`matches/${id}`]: { visibility: mode, homeTeam: home.id, awayTeam: away.id, score: { ...score, updatedAt: { ".sv": "timestamp" } } },
+      ...(patch
+        ? { ...patch, [`matches/${id}/score/updatedAt`]: stamp }
+        : { [`matches/${id}`]: { ...payload, score: { ...payload.score, updatedAt: stamp } } }),
       [`catalog/${id}`]: summary,
     });
+    this.published.set(id, payload);
   }
 }

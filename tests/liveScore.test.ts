@@ -7,6 +7,7 @@ import { defaultRules, Event, Match } from "../src/cricket";
 import {
   FirebasePublisher,
   publicScore,
+  scorePatch,
   validateFirebaseConfig,
 } from "../src/liveScore";
 import { Publications, syncPublications } from "../src/liveSync";
@@ -420,4 +421,71 @@ test("publishing atomically indexes both schools and scorer, clears former index
   payload = JSON.parse(calls.at(-1).init.body);
   assert.equal(Object.keys(payload).length, 5);
   assert.ok(Object.values(payload).every((v) => v === null));
+});
+
+/** Minimal Realtime Database model: arrays are index-keyed objects, null deletes, read-back restores arrays. */
+function applyRTDB(root: any, updates: Record<string, unknown>) {
+  const tree = JSON.parse(JSON.stringify(root ?? {}), (_k, v) =>
+    Array.isArray(v) ? Object.fromEntries(v.map((x, i) => [i, x])) : v);
+  for (const [path, value] of Object.entries(updates)) {
+    const keys = path.split("/");
+    let node = tree;
+    for (const k of keys.slice(0, -1)) node = node[k] ??= {};
+    if (value === null) delete node[keys.at(-1)!];
+    else node[keys.at(-1)!] = JSON.parse(JSON.stringify(value));
+  }
+  const read = (v: any): any => {
+    if (!v || typeof v !== "object") return v;
+    const entries = Object.entries(v).filter(([, x]) => x !== undefined && !(x && typeof x === "object" && !Object.keys(x).length));
+    if (!entries.length) return undefined;
+    const out = Object.fromEntries(entries.map(([k, x]) => [k, read(x)]).filter(([, x]) => x !== undefined));
+    const keys = Object.keys(out);
+    return keys.length && keys.every((k, i) => k === String(i)) ? keys.map((k) => out[k]) : out;
+  };
+  return read(tree);
+}
+
+test("live updates send only the changed paths, and applying them reproduces the full score", async () => {
+  const bodies: any[] = [];
+  const fetcher = (async (url: any, init: any) => {
+    if (String(url).includes("signInWithPassword"))
+      return new Response(JSON.stringify({ localId: "uid1", idToken: "id1", refreshToken: "r1", expiresIn: "3600" }));
+    if (init?.method === "PATCH") bodies.push(JSON.parse(String(init.body)));
+    return new Response(null, { status: 204 });
+  }) as typeof fetch;
+  const p = new FirebasePublisher(config, fetcher);
+  await p.signIn("scorer@example.test", "pw");
+  const before = publicScore(match, events.slice(0, -1));
+  const after = publicScore(match, events);
+  await p.publish("public-match-1", after, before);
+  const patch = bodies.at(-1);
+  assert.equal(patch["matches/public-match-1"], undefined, "no full-document write");
+  assert.deepEqual(patch["matches/public-match-1/updatedAt"], { ".sv": "timestamp" });
+  assert.ok(JSON.stringify(patch).length < JSON.stringify(after).length, "patch is smaller than the document");
+  const strip = (v: any) => JSON.parse(JSON.stringify(v));
+  const remote = applyRTDB({ matches: { "public-match-1": strip(before) } }, Object.fromEntries(Object.entries(patch).filter(([k]) => k.startsWith("matches/") && !k.endsWith("updatedAt"))));
+  assert.deepEqual(applyRTDB(remote.matches["public-match-1"], {}), applyRTDB(strip(after), {}));
+  // Undo shrinks arrays: trailing rows are deleted, not left behind.
+  const undone = scorePatch(strip(after), strip(before), "m")!;
+  assert.deepEqual(applyRTDB({ m: strip(after) }, undone).m, applyRTDB(strip(before), {}));
+  assert.equal(scorePatch(strip(before), strip(after), "m", 1), null, "large changes fall back to a full write");
+});
+
+test("sync only sends a patch when the previous publish was confirmed", async () => {
+  const sent: { score: any; previous: any }[] = [];
+  let fail = false;
+  const client = { config, publish: async (_id: string, score: any, previous?: any) => { if (fail) throw Error("offline"); sent.push({ score, previous }); } };
+  const records: Publications = { local: { id: "public-match-1", project: config.projectId, enabled: true, initials: true } };
+  let current = publicScore(match, events.slice(0, -1));
+  await syncPublications(client, records, () => current, () => {});
+  assert.equal(sent[0].previous, undefined);
+  current = publicScore(match, events);
+  await syncPublications(client, records, () => current, () => {});
+  assert.ok(sent[1].previous, "second publish is a patch from the confirmed copy");
+  fail = true;
+  current = publicScore(match, events.slice(0, -1));
+  await assert.rejects(() => syncPublications(client, records, () => current, () => {}));
+  fail = false;
+  await syncPublications(client, records, () => current, () => {});
+  assert.equal(sent.at(-1)!.previous, undefined, "after a failed write the next publish is a full write");
 });

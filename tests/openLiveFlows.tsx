@@ -14,7 +14,17 @@ test("automatic device connection persists, broadcasts every mode without verifi
     if (u.includes("accounts:signUp")) { signedUp++; assert.deepEqual(JSON.parse(init.body), { returnSecureToken: true }); return Response.json({ localId: "device-one", idToken: "token", refreshToken: "refresh", expiresIn: "3600" }); }
     if (u.includes("securetoken")) return Response.json({ user_id: "device-one", id_token: "renewed", refresh_token: "refresh", expires_in: "3600" });
     const key = u.split("/openLive/")[1].split(".json")[0];
-    if (init.method === "PATCH") { Object.assign(records, JSON.parse(init.body)); return Response.json(null); }
+    if (init.method === "PATCH") {
+      // Like Realtime Database: "matches/id" is a document; deeper paths update inside it.
+      for (const [path, value] of Object.entries(JSON.parse(init.body))) {
+        const [top, id, ...rest] = path.split("/"), doc = `${top}/${id}`;
+        if (!rest.length) { records[doc] = value; continue; }
+        let node = records[doc] ??= {};
+        for (const k of rest.slice(0, -1)) node = node[k] ??= {};
+        if (value === null) delete node[rest.at(-1)!]; else node[rest.at(-1)!] = value;
+      }
+      return Response.json(null);
+    }
     if (init.method === "PUT") { records[key] = JSON.parse(init.body); return Response.json(null); }
     return Response.json(records[key] ?? null);
   }) as typeof fetch;

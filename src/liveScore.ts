@@ -181,6 +181,39 @@ export type LiveSession = {
   expiresAt: number;
 };
 export class SessionExpiredError extends Error {}
+/** Multi-path update that turns `previous` into `next` (both JSON-safe), or null when a full write is simpler.
+ * Realtime Database stores arrays as index-keyed objects, so appending a ball writes one row, not the match. */
+export function scorePatch(
+  previous: unknown,
+  next: unknown,
+  base: string,
+  limit = 400,
+): Record<string, unknown> | null {
+  const out: Record<string, unknown> = {};
+  let count = 0;
+  const object = (v: unknown): v is Record<string, unknown> =>
+    !!v && typeof v === "object" && !Array.isArray(v);
+  const walk = (a: unknown, b: unknown, path: string): boolean => {
+    if (Array.isArray(a) && Array.isArray(b)) {
+      for (let i = 0; i < Math.max(a.length, b.length); i++)
+        if (!(i < b.length ? walk(a[i], b[i], `${path}/${i}`) : set(`${path}/${i}`, null)))
+          return false;
+      return true;
+    }
+    if (object(a) && object(b)) {
+      for (const key of new Set([...Object.keys(a), ...Object.keys(b)]))
+        if (!(key in b ? walk(a[key], b[key], `${path}/${key}`) : set(`${path}/${key}`, null)))
+          return false;
+      return true;
+    }
+    return JSON.stringify(a) === JSON.stringify(b) || set(path, b ?? null);
+  };
+  const set = (path: string, value: unknown) => {
+    out[path] = value;
+    return ++count <= limit;
+  };
+  return walk(previous, next, base) ? out : null;
+}
 type Request = typeof fetch;
 async function request(url: string, init: RequestInit, fetcher: Request) {
   const abort = new AbortController();
@@ -442,7 +475,8 @@ export class FirebasePublisher {
       )) === "number"
     );
   }
-  async publish(id: string, score: PublicScore | null) {
+  /** `previous` is the score this device last published successfully; when given, only changes are sent. */
+  async publish(id: string, score: PublicScore | null, previous?: PublicScore) {
     if (!/^[a-z0-9-]{8,120}$/.test(id)) throw Error("Invalid public match ID.");
     const token = await this.token(),
       base = this.config.databaseURL.replace(/\/$/, "");
@@ -493,8 +527,18 @@ export class FirebasePublisher {
           updatedAt: { ".sv": "timestamp" },
         }
       : null;
+    const patch =
+      score && previous
+        ? scorePatch(
+            JSON.parse(JSON.stringify(previous)),
+            JSON.parse(JSON.stringify(score)),
+            "matches/" + id,
+          )
+        : null;
     const updates: Record<string, unknown> = {
-      ["matches/" + id]: data,
+      ...(patch
+        ? { ...patch, [`matches/${id}/updatedAt`]: { ".sv": "timestamp" } }
+        : { ["matches/" + id]: data }),
       ["catalog/" + id]: summary,
     };
     if (

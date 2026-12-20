@@ -18,7 +18,7 @@ export function BroadcastPanel({ live, match }: { live: ReturnType<typeof useOpe
   const changeMatch = async (matchId: string, mode: BroadcastMode, names: NameFormat) => {
     setError(""); try { await live.change(matchId, mode, names); } catch (e) { setError(e instanceof Error ? e.message : "Could not change broadcast."); }
   };
-  const change = (mode = record?.requested ?? "off", names = record?.names ?? "full") => changeMatch(id, mode, names);
+  const change = (mode = record?.requested ?? "off", names = record?.names ?? "surname") => changeMatch(id, mode, names);
   const modes = ["off", "private", "public"] as const;
   const label = (mode: BroadcastMode) => ({ off: "Off", private: "Private", public: "Public" })[mode];
   if (!selected) return <Card><Label>Create or open a match first, then choose how to broadcast it.</Label></Card>;
@@ -31,7 +31,7 @@ export function BroadcastPanel({ live, match }: { live: ReturnType<typeof useOpe
         ["public", "Public broadcast", "Anyone can find the teams and open the full live game."],
       ] as const).map(([mode, title, detail]) => <Pressable key={mode} accessibilityRole="radio" accessibilityLabel={title} accessibilityState={{ checked: (record?.requested ?? "off") === mode, disabled: live.syncing }} disabled={live.syncing} onPress={() => void change(mode)} style={{ padding: 13, gap: 5, borderRadius: 10, backgroundColor: (record?.requested ?? "off") === mode ? c.tint : c.card, borderWidth: 1, borderColor: (record?.requested ?? "off") === mode ? c.blue : c.line }}><Text style={{ color: c.ink, fontSize: 17, fontWeight: "700" }}>{(record?.requested ?? "off") === mode ? "● " : "○ "}{title}</Text><Label muted>{detail}</Label></Pressable>)}
     </Card>
-    <Card><Label>Player names</Label>{([["full", "Full name"], ["surname", "Initial + surname"]] as const).map(([value, label]) => <Button key={value} secondary={(record?.names ?? "full") !== value} title={label} disabled={live.syncing} onPress={() => void change(record?.requested ?? "off", value)} />)}<Label muted>Personal profile details are never included in the live feed.</Label></Card>
+    <Card><Label>Player names</Label>{([["full", "Full name"], ["surname", "Initial + surname"]] as const).map(([value, label]) => <Button key={value} secondary={(record?.names ?? "surname") !== value} title={label} disabled={live.syncing} onPress={() => void change(record?.requested ?? "off", value)} />)}<Label muted>Initial + surname is recommended for junior cricket. Personal profile details are never included in the live feed.</Label></Card>
     <Card><Label large>{live.syncing ? "Sending your choice…" : record && !record.actual ? "Checking broadcast…" : record?.actual === "public" ? "Broadcasting publicly" : record?.actual === "private" ? "Broadcasting privately" : "Broadcast off"}</Label>
       {record?.requested !== record?.actual && <Label>Requested: {record?.requested === "off" ? "Off" : record?.requested === "private" ? "Private" : "Public"}. Waiting for the score service to confirm.</Label>}
       {!!(error || record?.error) && <Label>{error || record?.error}</Label>}

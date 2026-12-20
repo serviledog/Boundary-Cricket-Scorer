@@ -54,7 +54,7 @@ export function useOpenLive(ready: boolean, config: FirebaseConfig | null, revis
     for (const [id, legacy] of Object.entries(legacyRecords)) {
       if (legacy.project !== config.projectId || !legacy.enabled && !legacy.removePending) continue;
       const existing = saved.current[id];
-      if (!existing) saved.current[id] = { id: `live-${store.id()}-${store.id()}`, requested: "off", actual: legacy.lastSent || legacy.removePending ? "public" : undefined, names: "full" };
+      if (!existing) saved.current[id] = { id: `live-${store.id()}-${store.id()}`, requested: "off", actual: legacy.lastSent || legacy.removePending ? "public" : undefined, names: "surname" };
       else { delete existing.fingerprint; if (existing.actual === "off") existing.actual = undefined; }
       changed = true;
     }
