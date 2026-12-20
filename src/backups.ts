@@ -17,6 +17,7 @@ import {
   Rules,
   Team,
   deliveryDismissals,
+  endReasons,
   replay,
   validateEvent,
   validateRules,
@@ -230,8 +231,11 @@ function event(v: any): Event {
       return { type: v.type, team: id(v.team), player: player(v.player) };
     case "rules":
       return { type: v.type, rules: rules(v.rules) };
-    case "swap":
     case "end":
+      if (v.reason === undefined) return { type: v.type };
+      if (!endReasons.includes(v.reason)) throw Error("Unknown innings end reason.");
+      return { type: v.type, reason: v.reason };
+    case "swap":
     case "endOver":
     case "innings":
       return { type: v.type };

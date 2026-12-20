@@ -4,6 +4,7 @@ import {
   Match,
   ReplayState,
   bowlerOvers,
+  formatDismissal,
   inningsOvers,
   replay,
   teamsFor,
@@ -91,8 +92,8 @@ function dismissal(s: ReplayState, id: string) {
   if (b.retiredHurt) return b.retirement ?? "Retired hurt";
   if (!b.out) return "Not out";
   const d = b.dismissal;
-  if (!d) return "Out";
-  return `${d.kind}${d.fielder ? ` (${name(s, d.fielder)})` : ""}${d.bowler ? ` b ${name(s, d.bowler)}` : ""}`;
+  if (!d) return "out";
+  return formatDismissal(d, (id) => name(s, id));
 }
 export function reportHTML(
   match: Match,

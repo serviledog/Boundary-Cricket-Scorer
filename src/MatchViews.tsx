@@ -24,6 +24,7 @@ import {
   inningsOvers,
   replay,
   teamsFor,
+  formatDismissal,
 } from "./cricket";
 import { Button, Card, Label, ui, useColors } from "./ui";
 import { AppIcon } from "./AppIcon";
@@ -354,26 +355,7 @@ function dismissalText(b: Batter | undefined, match: Match, active: boolean) {
   if (!b.out) return active ? "not out" : "not out · off field";
   const d = b.dismissal;
   if (!d) return "out";
-  const bowler = d.bowler ? playerName(match, d.bowler) : "unknown bowler",
-    fielder = d.fielder ? playerName(match, d.fielder) : "unknown fielder";
-  switch (d.kind) {
-    case "Caught":
-      return d.fielder && d.fielder === d.bowler
-        ? `c & b ${bowler}`
-        : `c ${fielder} b ${bowler}`;
-    case "Bowled":
-      return `b ${bowler}`;
-    case "LBW":
-      return `lbw b ${bowler}`;
-    case "Stumped":
-      return `st ${fielder} b ${bowler}`;
-    case "Hit wicket":
-      return `hit wicket b ${bowler}`;
-    case "Run out":
-      return `run out (${d.fielder ? fielder : "fielder not recorded"})`;
-    default:
-      return d.kind.toLowerCase();
-  }
+  return formatDismissal(d, (id) => playerName(match, id));
 }
 function Figure({
   value,

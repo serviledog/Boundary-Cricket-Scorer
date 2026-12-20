@@ -10,6 +10,8 @@ import * as store from "./support/storage";
 import { AppState } from "./support/native";
 import { liveTabs } from "../src/LiveViewerPages";
 import App from "../App";
+import { deliveryTapGuard } from "../src/tapGuard";
+deliveryTapGuard.ms = 0; // tests tap separate balls back to back
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let app: ReactTestRenderer;
 afterEach(() => { if (app) act(() => app.unmount()); AppState.change("active"); });

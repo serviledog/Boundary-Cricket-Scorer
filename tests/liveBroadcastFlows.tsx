@@ -15,6 +15,8 @@ import { styleMatch, styleEvents } from "./support/scoringStyleFixture";
 import { LiveChart } from "../src/LiveViewerPages";
 import { publicScore } from "../src/liveScore";
 import App from "../App";
+import { deliveryTapGuard } from "../src/tapGuard";
+deliveryTapGuard.ms = 0; // tests tap separate balls back to back
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 const config = { apiKey: "broadcast-test-key-123456789", projectId: "broadcast-test", databaseURL: "https://broadcast-test.firebaseio.com", siteURL: "https://test.web.app" };
 let app: ReactTestRenderer;

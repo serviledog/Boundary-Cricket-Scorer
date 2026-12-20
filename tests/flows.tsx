@@ -25,6 +25,8 @@ import { AppText, AppTextInput, FontScale } from "../src/Typography";
 import { StartupGate as RealStartupGate } from "../src/StartupGate";
 import * as store from "./support/storage";
 import { Alert } from "./support/native";
+import { deliveryTapGuard } from "../src/tapGuard";
+deliveryTapGuard.ms = 0; // tests tap separate balls back to back
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 const text = (n: ReactTestInstance): string =>
   n.children.map((x) => (typeof x === "string" ? x : text(x))).join("");

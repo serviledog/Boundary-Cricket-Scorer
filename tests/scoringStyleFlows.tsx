@@ -14,6 +14,8 @@ import { defaultCustomThemes } from "../src/CustomThemeEditor";
 import * as store from "./support/storage";
 import { Alert } from "./support/native";
 import { styleMatch, styleEvents } from "./support/scoringStyleFixture";
+import { deliveryTapGuard } from "../src/tapGuard";
+deliveryTapGuard.ms = 0; // tests tap separate balls back to back
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let app: ReactTestRenderer;
 afterEach(() => { if (app) act(() => app.unmount()); });

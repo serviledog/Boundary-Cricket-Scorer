@@ -8,6 +8,8 @@ import { displayColors, Preferences, CustomTheme, isHexColor, readableText, lumi
 import { themeColourChoices } from "../src/themeColourChoices";
 import App from "../App";
 import * as store from "./support/storage";
+import { deliveryTapGuard } from "../src/tapGuard";
+deliveryTapGuard.ms = 0; // tests tap separate balls back to back
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let app: ReactTestRenderer;
 afterEach(() => { if (app) act(() => app.unmount()); });

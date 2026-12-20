@@ -7,6 +7,7 @@ import {
   replay,
   validateEvent,
   overs,
+  formatDismissal,
 } from "../src/cricket";
 const match: Match = {
   id: "m",
@@ -738,4 +739,48 @@ test("wagon-wheel points belong only to bat runs and replay never invents locati
       }),
     /direction/,
   );
+});
+
+test("innings ended by hand: time up is a draw, abandonment is no result, no reason keeps the result", () => {
+  const first = [opening, ball(4), { type: "end" } as Event, { type: "innings" } as Event];
+  const chase = [...first, { type: "open", striker: "b1", nonStriker: "b2", bowler: "a1" } as Event, ball(1)];
+  assert.equal(replay(match, [...chase, { type: "end", reason: "timeUp" }]).result, "Match drawn");
+  assert.equal(replay(match, [...chase, { type: "end", reason: "abandoned" }]).result, "Match abandoned · no result");
+  assert.match(replay(match, [...chase, { type: "end" }]).result!, /School A won by 3 runs/);
+  assert.match(replay(match, [...chase, { type: "end", reason: "allOut" }]).result!, /School A won by 3 runs/);
+  const abandonedFirst = [opening, ball(4), { type: "end", reason: "abandoned" } as Event];
+  assert.equal(replay(match, abandonedFirst).result, "Match abandoned · no result");
+  assert.throws(() => validateEvent(match, abandonedFirst, { type: "innings" }), /abandoned/);
+  assert.throws(() => validateEvent(match, [opening], { type: "end", reason: "lunch" as any }), /why/);
+});
+
+test("a short over ended early is not a maiden", () => {
+  const state = replay(match, [opening, ball(0), ball(0), { type: "endOver" }]);
+  assert.equal(state.current.bowlers.b1.maidens, 0);
+  const full = replay(match, [opening, ...Array.from({ length: 6 }, () => ball(0))]);
+  assert.equal(full.current.bowlers.b1.maidens, 1);
+});
+
+test("dismissals use standard scorebook notation", () => {
+  const n = (id: string) => ({ k: "Keeper", j: "Jones", s: "Smith" })[id] ?? id;
+  assert.equal(formatDismissal({ kind: "Caught", bowler: "j", fielder: "s" }, n), "c Smith b Jones");
+  assert.equal(formatDismissal({ kind: "Caught", bowler: "j", fielder: "j" }, n), "c & b Jones");
+  assert.equal(formatDismissal({ kind: "Bowled", bowler: "j" }, n), "b Jones");
+  assert.equal(formatDismissal({ kind: "LBW", bowler: "j" }, n), "lbw b Jones");
+  assert.equal(formatDismissal({ kind: "Stumped", bowler: "j", fielder: "k" }, n), "st Keeper b Jones");
+  assert.equal(formatDismissal({ kind: "Run out", fielder: "s" }, n), "run out (Smith)");
+  assert.equal(formatDismissal({ kind: "Run out" }, n), "run out");
+  assert.equal(formatDismissal({ kind: "Timed out" }, n), "timed out");
+});
+
+test("bowling quota counts balls actually bowled after a mid-over change", () => {
+  const capped = { ...match, rules: { ...match.rules, maxBowlerOvers: 1 } };
+  const events: Event[] = [
+    opening, ball(), ball(), ball(),
+    { type: "bowler", player: "b2" }, ball(), ball(), ball(),
+  ];
+  // b2 finished b1's over: half an over, so b2 may still bowl a full one.
+  validateEvent(capped, events, { type: "bowler", player: "b2" });
+  const full = [opening, ...Array.from({ length: 6 }, () => ball())];
+  assert.throws(() => validateEvent(capped, full, { type: "bowler", player: "b1" }), /maximum/);
 });

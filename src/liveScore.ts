@@ -12,6 +12,7 @@ import {
   Event,
   Match,
   bowlerOvers,
+  formatDismissal,
   inningsOvers,
   replay,
   teamsFor,
@@ -82,13 +83,9 @@ export function publicScore(match: Match, events: Event[], initials: boolean | "
             ? (b.retirement ?? "Retired hurt")
             : !b?.out
               ? "Not out"
-              : [
-                  d?.kind ?? "Out",
-                  d?.bowler ? "b " + name(d.bowler) : "",
-                  d?.fielder ? "f " + name(d.fielder) : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
+              : d
+                ? formatDismissal(d, name)
+                : "out",
         };
       }),
       bowlers: Object.entries(s.bowlers).map(([id, b]) => ({

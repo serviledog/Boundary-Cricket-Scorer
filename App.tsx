@@ -69,7 +69,9 @@ import {
   teamsFor,
   validateEvent,
   validateRules,
+  EndReason,
 } from "./src/cricket";
+import { deliveryTapGuard } from "./src/tapGuard";
 import * as store from "./src/storage";
 import {
   Button,
@@ -297,6 +299,9 @@ function AppContent() {
   const [headerBottom, setHeaderBottom] = useState(80);
   const headerRef = useRef<React.ElementRef<typeof View>>(null);
   const lock = useRef(false);
+  // Score keys are tapped under pressure; ignore a second delivery tap that lands
+  // before the first one could have been seen (a double-tap, not a new ball).
+  const lastDeliveryAt = useRef(0);
   // Keep the scoring surface stable while a full-screen match panel opens.
   // The panel supplies its own scorebook theme below; changing this theme
   // first caused the score screen to flash into a different layout.
@@ -485,11 +490,18 @@ function AppContent() {
   }, []);
   const commit = (event: Event, close = true) => {
     let saved = false;
+    if (event.type === "ball" && !correction) {
+      const now = Date.now();
+      if (now - lastDeliveryAt.current < deliveryTapGuard.ms) return false;
+      lastDeliveryAt.current = now;
+    }
     perform(() => {
       if (!match) throw Error("Open a match first.");
+      // Validate against what is saved, not the last render, so a second tap
+      // handled before React re-renders cannot be checked against stale events.
       validateEvent(
         match,
-        events.map((x) => x.event),
+        store.loadEvents(match.id).map((x) => x.event),
         event,
       );
       store.appendEvent(match.id, event);
@@ -559,6 +571,51 @@ function AppContent() {
     setSettingsConfirmed(false);
     setPanel(null);
     setScreen("setup");
+  };
+  // Leaving a live match by accident (one Back press) used to drop the scorer out mid-over.
+  const leaveMatch = () => {
+    if (!s || (s.ended && state?.result)) return goHome();
+    Alert.alert(
+      "Leave this match?",
+      "Every ball is saved. You can carry on later from Matches.",
+      [
+        { text: "Keep scoring", style: "cancel" },
+        { text: "Leave match", style: "destructive", onPress: goHome },
+      ],
+    );
+  };
+  const endInnings = () => {
+    const chasing = state?.index === 1;
+    const end = (reason: EndReason) => commit({ type: "end", reason });
+    Alert.alert(
+      "End this innings?",
+      "Use only when agreed with the umpire. Choose why it is ending.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "All out (no batters left)", onPress: () => end("allOut") },
+        {
+          text: "Other reason…",
+          onPress: () =>
+            Alert.alert(
+              "Why is the innings ending?",
+              chasing
+                ? "Time up records the match as drawn. Abandoned records no result."
+                : "A declaration or time keeps the score as the target. Abandoned ends the match with no result.",
+              [
+                { text: "Cancel", style: "cancel" },
+                chasing
+                  ? { text: "Time up · draw", onPress: () => end("timeUp") }
+                  : { text: "Declared / time", onPress: () => end("declared") },
+                {
+                  text: "Abandoned · no result",
+                  style: "destructive",
+                  onPress: () => end("abandoned"),
+                },
+              ],
+            ),
+        },
+      ],
+    );
   };
   const confirmExit = () =>
     Alert.alert(
@@ -636,7 +693,7 @@ function AppContent() {
       setMatchTab("Scoring");
       return;
     }
-    if (screen === "score") goHome();
+    if (screen === "score") leaveMatch();
   };
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -2017,7 +2074,7 @@ function AppContent() {
                     correction
                       ? leaveCorrection()
                       : matchTab === "Scoring"
-                        ? goHome()
+                        ? leaveMatch()
                         : setMatchTab("Scoring")
                   }
                   onMatch={() => prepareRules()}
@@ -2395,6 +2452,25 @@ function AppContent() {
                                     })
                                   }
                                 />
+                                {required === "batter" &&
+                                  requiredPlayers.every(
+                                    (p) => s?.batters[p.id]?.retiredHurt,
+                                  ) && (
+                                    <>
+                                      <Label muted>
+                                        No batter is available to come in.
+                                        If nobody else can bat, the innings is
+                                        all out.
+                                      </Label>
+                                      <Button
+                                        title="End innings · all out"
+                                        danger
+                                        onPress={() =>
+                                          commit({ type: "end", reason: "allOut" })
+                                        }
+                                      />
+                                    </>
+                                  )}
                                 {required === "open" && opener && (
                                   <Button
                                     title="Restart opening selection"
@@ -3203,23 +3279,7 @@ function AppContent() {
                                         tile
                                         title="End innings early"
                                         danger
-                                        onPress={() =>
-                                          Alert.alert(
-                                            "End this innings?",
-                                            "Use only when agreed with the umpire.",
-                                            [
-                                              {
-                                                text: "Cancel",
-                                                style: "cancel",
-                                              },
-                                              {
-                                                text: "End innings",
-                                                onPress: () =>
-                                                  commit({ type: "end" }),
-                                              },
-                                            ],
-                                          )
-                                        }
+                                        onPress={endInnings}
                                       />
                                     )}
                                     <Button tile title="Theme switcher" secondary onPress={() => setPanel("quickTheme")} />

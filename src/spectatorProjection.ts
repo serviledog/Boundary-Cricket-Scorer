@@ -29,7 +29,12 @@ export function spectatorProjection(analysis: ReturnType<typeof analyzeMatch>, n
         extras: p.extras, start: p.start, end: p.end, closed: p.closed,
         reason: p.reason ?? "",
       })),
-      strikerIndex: Object.keys(state.innings[index].batters).indexOf(state.innings[index].striker ?? ""),
+      // Index into the published batters list, which follows batting order (see publicScore).
+      strikerIndex: (() => {
+        const inn = state.innings[index];
+        const order = [...new Set([...inn.battingOrder, ...Object.keys(inn.batters), ...[inn.striker, inn.nonStriker].filter((id): id is string => !!id)])];
+        return inn.striker ? order.indexOf(inn.striker) : -1;
+      })(),
     })),
     stars: matchPerformances(state.match, events, state).players.map((p) => ({
       name: name(p.playerId), team: p.team, runs: p.runs, balls: p.balls,

@@ -124,9 +124,12 @@ export type Event =
   | { type: "face"; player: string }
   | { type: "dismissal"; kind: BetweenBallKind; player: string }
   | { type: "swap" }
-  | { type: "end" }
+  | { type: "end"; reason?: EndReason }
   | { type: "endOver" }
   | { type: "innings" };
+/** Why an innings was ended by hand. Missing (older matches) is treated like "allOut": the result stands. */
+export type EndReason = "allOut" | "declared" | "timeUp" | "abandoned";
+export const endReasons: EndReason[] = ["allOut", "declared", "timeUp", "abandoned"];
 export type SavedEvent = { id: number; event: Event };
 export type Batter = {
   runs: number;
@@ -194,6 +197,7 @@ export type Innings = {
   pendingBatter: "striker" | "nonStriker" | null;
   needsBowler: boolean;
   ended: boolean;
+  endReason?: EndReason;
   history: string[];
   overs: OverSummary[];
   falls: FallOfWicket[];
@@ -427,6 +431,8 @@ export function replay(
     }
     if (e.type === "end") {
       s.ended = true;
+      s.pendingBatter = null;
+      if (e.reason) s.endReason = e.reason;
       continue;
     }
     if (e.type === "endOver") {
@@ -441,7 +447,12 @@ export function replay(
           1 -
             over.deliveries.filter((d) => d.counted).length / over.ballsPerOver,
         );
-        if (over.bowlerRuns === 0) lastBowler.maidens++;
+        // A maiden must be a complete over (Law 17.6); a short over ended early is not one.
+        if (
+          over.bowlerRuns === 0 &&
+          over.deliveries.filter((d) => d.counted).length >= over.ballsPerOver
+        )
+          lastBowler.maidens++;
       }
       lastBowler.completedOvers++;
       lastBowler.overBalls = 0;
@@ -633,13 +644,16 @@ export function replay(
   }
   const current = innings[index];
   match.rules = rules;
-  const result =
-    index === 1 && current.ended
+  const result = innings.some((inn) => inn.endReason === "abandoned")
+    ? "Match abandoned · no result"
+    : index === 1 && current.ended
       ? current.runs > innings[0].runs
         ? `${teamsFor(match, 1).batting.name} won by ${rules.wicketLimit - current.wickets} wickets`
-        : current.runs === innings[0].runs
-          ? "Match tied"
-          : `${teamsFor(match, 0).batting.name} won by ${innings[0].runs - current.runs} runs`
+        : current.endReason === "timeUp" || current.endReason === "declared"
+          ? "Match drawn"
+          : current.runs === innings[0].runs
+            ? "Match tied"
+            : `${teamsFor(match, 0).batting.name} won by ${innings[0].runs - current.runs} runs`
       : null;
   return { innings, index, current, result, match, rules, pendingOverRules };
 }
@@ -706,10 +720,14 @@ export function validateEvent(
   }
   if (e.type === "innings") {
     if (!s.ended || index !== 0) throw Error("Finish the first innings first.");
+    if (s.endReason === "abandoned")
+      throw Error("This match was abandoned. Start a new match instead.");
     return;
   }
   if (e.type === "end") {
     if (s.ended || !s.bowler) throw Error("No active innings to end.");
+    if (e.reason !== undefined && !endReasons.includes(e.reason))
+      throw Error("Choose why the innings ended.");
     return;
   }
   if (s.ended) throw Error("This innings has ended.");
@@ -776,7 +794,9 @@ export function validateEvent(
     if (!s.bowler || !bowl(e.player))
       throw Error("Choose a bowler from the fielding team.");
     const limit = rules.maxBowlerOvers ?? 0;
-    if (limit > 0 && (s.bowlers[e.player]?.completedOvers ?? 0) >= limit)
+    // overUnits counts the balls each bowler actually delivered, so a bowler who
+    // finished someone else's over is not charged a whole over against the quota.
+    if (limit > 0 && (s.bowlers[e.player]?.overUnits ?? 0) >= limit - 1e-6)
       throw Error("This bowler has reached the maximum number of overs.");
     return;
   }
@@ -874,5 +894,33 @@ export function validateEvent(
           );
       }
     }
+  }
+}
+
+/** Standard scorebook notation: "c Smith b Jones", "c & b Jones", "lbw b Jones", "run out (Smith)". */
+export function formatDismissal(
+  d: { kind: string; bowler?: string; fielder?: string },
+  name: (id: string) => string,
+): string {
+  const bowler = d.bowler ? name(d.bowler) : "unknown bowler",
+    fielder = d.fielder ? name(d.fielder) : "unknown fielder";
+  switch (d.kind) {
+    case "Caught":
+      return d.fielder && d.fielder === d.bowler
+        ? `c & b ${bowler}`
+        : `c ${fielder} b ${bowler}`;
+    case "Bowled":
+      return `b ${bowler}`;
+    case "LBW":
+      return `lbw b ${bowler}`;
+    case "Stumped":
+      return `st ${fielder} b ${bowler}`;
+    case "Hit wicket":
+      return `hit wicket b ${bowler}`;
+    case "Run out":
+    case "Run out (non-striker before delivery)":
+      return d.fielder ? `run out (${fielder})` : "run out";
+    default:
+      return d.kind.toLowerCase();
   }
 }
