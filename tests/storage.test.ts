@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Database, repository } from "../src/repository";
+import { Database, repository, schemaVersion } from "../src/repository";
 import { Match, replay, defaultRules } from "../src/cricket";
 function adapt(db: DatabaseSync): Database {
   return {
@@ -264,7 +264,7 @@ test("version-one schema migrates without deleting old events; undo crosses inni
   const repo = repository(adapt(db));
   assert.equal(repo.listMatches().length, 1);
   assert.equal(repo.loadEvents(m.id).length, 4);
-  assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 3);
+  assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, schemaVersion);
   repo.undoDelivery(m.id);
   const state = replay(
     m,
@@ -615,5 +615,61 @@ test("legacy identity links survive squad deletion and player archival across SQ
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a corrected match can be deleted, and backups carry its correction history", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const repo = repository(adapt(db));
+    const side = (id: string) => ({
+      id,
+      name: id.toUpperCase(),
+      players: [1, 2, 3].map((n) => ({ id: `${id}${n}`, name: `${id}${n}` })),
+    });
+    const m: Match = {
+      id: "corrected",
+      home: side("a"),
+      away: side("b"),
+      venue: "Oval",
+      date: "2026-10-11",
+      ballType: "Leather",
+      toss: "a",
+      decision: "bat",
+      rules: { ...defaultRules, wicketLimit: 2 },
+    };
+    repo.saveMatch(m);
+    const open = { type: "open", striker: "a1", nonStriker: "a2", bowler: "b1" } as const;
+    repo.appendEvent(m.id, open);
+    repo.appendEvent(m.id, { type: "ball", kind: "run", runs: 1 });
+    repo.reviseEvents(m.id, [open, { type: "ball", kind: "run", runs: 4 }], "Scorer typo");
+    const backup = repo.snapshot(m.id);
+    assert.equal(backup.matches[0].revisions?.length, 1);
+    assert.equal(backup.matches[0].revisions?.[0].reason, "Scorer typo");
+    // Previously failed with FOREIGN KEY constraint failed.
+    repo.deleteMatch(m.id);
+    assert.equal(repo.listMatches().length, 0);
+    assert.equal(db.prepare("SELECT count(*) n FROM event_revisions").get()?.n, 0);
+    repo.restoreBackup(backup, { replaceRosterDetails: false, restorePreferences: false });
+    assert.equal(db.prepare("SELECT count(*) n FROM event_revisions WHERE match_id=?").get(m.id)?.n, 1);
+    assert.equal(replay(m, repo.loadEvents(m.id).map((e) => e.event)).current.runs, 4);
+    // Restoring the same backup again is recognised as the same match.
+    const plan = repo.restoreBackup(backup, { replaceRosterDetails: false, restorePreferences: false });
+    assert.equal(plan.skippedMatches, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test("schema migrations add the events index once", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    repository(adapt(db));
+    repository(adapt(db));
+    const indexes = db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='events_match'").all();
+    assert.equal(indexes.length, 1);
+    assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, schemaVersion);
+  } finally {
+    db.close();
   }
 });

@@ -30,9 +30,17 @@ import {
   utf8Bytes,
 } from "./rosters";
 import { validateMatchDefaults } from "./matchDefaults";
+export type Revision = {
+  createdAt: string;
+  reason: string;
+  previous: Event[];
+  revised: Event[];
+};
 export type MatchArchive = {
   match: Match;
   events: { event: Event; undone: boolean }[];
+  /** Correction audit trail. Optional so older backups (and older app versions) stay compatible. */
+  revisions?: Revision[];
 };
 export type Backup = {
   format: "boundary-school-backup";
@@ -57,8 +65,11 @@ export type RestorePlan = {
   rosterConflicts: number;
   addedProfiles: number;
 };
+/** Revisions are audit notes: two archives with the same match and events are the same match. */
+const scoring = (v: any) =>
+  v && typeof v === "object" && "events" in v ? { match: v.match, events: v.events } : v;
 const same = (a: unknown, b: unknown): boolean =>
-  JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+  JSON.stringify(canonical(scoring(a))) === JSON.stringify(canonical(scoring(b)));
 const canonical = (v: any): any =>
   Array.isArray(v)
     ? v.map(canonical)
@@ -303,7 +314,23 @@ export function parseBackup(text: string): Backup {
       event: event(row?.event),
       undone: bool(row?.undone),
     }));
-    return { match: m, events };
+    if (item.revisions === undefined) return { match: m, events };
+    if (!Array.isArray(item.revisions) || item.revisions.length > 500)
+      throw Error("Invalid correction history.");
+    const revisions: Revision[] = item.revisions.map((r: any) => {
+      if (!Array.isArray(r?.previous) || !Array.isArray(r?.revised))
+        throw Error("Invalid correction history.");
+      eventCount += r.previous.length + r.revised.length;
+      if (eventCount > 200_000)
+        throw Error("Backup contains too many scoring events.");
+      return {
+        createdAt: str(r.createdAt, 80),
+        reason: str(r.reason, 600),
+        previous: r.previous.map(event),
+        revised: r.revised.map(event),
+      };
+    });
+    return { match: m, events, revisions };
   });
   if (new Set(matches.map((a) => a.match.id)).size !== matches.length)
     throw Error("Duplicate match IDs in backup.");

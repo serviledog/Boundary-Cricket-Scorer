@@ -13,7 +13,38 @@ import { Backup, RestoreOptions, parseBackup, planRestore } from "./backups";
 export const schema = `PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;
 CREATE TABLE IF NOT EXISTS teams (id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, data TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, match_id TEXT NOT NULL REFERENCES matches(id), data TEXT NOT NULL, undone INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS event_revisions (id INTEGER PRIMARY KEY AUTOINCREMENT, match_id TEXT NOT NULL REFERENCES matches(id), created_at TEXT NOT NULL, reason TEXT NOT NULL, previous_data TEXT NOT NULL, revised_data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS schools (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, data TEXT NOT NULL); PRAGMA user_version = 3;`;
+CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, match_id TEXT NOT NULL REFERENCES matches(id), data TEXT NOT NULL, undone INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS event_revisions (id INTEGER PRIMARY KEY AUTOINCREMENT, match_id TEXT NOT NULL REFERENCES matches(id), created_at TEXT NOT NULL, reason TEXT NOT NULL, previous_data TEXT NOT NULL, revised_data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS schools (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, data TEXT NOT NULL);`;
+/** The tables above are schema version 3. Later changes are numbered, applied once, in order. */
+export const migrations: { version: number; sql: string }[] = [
+  {
+    version: 4,
+    sql: "CREATE INDEX IF NOT EXISTS events_match ON events(match_id, undone, id); CREATE INDEX IF NOT EXISTS revisions_match ON event_revisions(match_id, id);",
+  },
+];
+export const schemaVersion = migrations.at(-1)?.version ?? 3;
+function migrate(db: Database) {
+  let current: number;
+  try {
+    current = Number(
+      db.getAllSync<{ user_version: number }>("PRAGMA user_version")[0]
+        ?.user_version ?? 0,
+    );
+  } catch {
+    return; // The browser store keeps no SQL schema, so there is nothing to migrate.
+  }
+  for (const step of migrations) {
+    if (step.version <= current) continue;
+    db.execSync("BEGIN IMMEDIATE");
+    try {
+      db.execSync(step.sql);
+      db.execSync(`PRAGMA user_version = ${step.version}`);
+      db.execSync("COMMIT");
+    } catch (error) {
+      db.execSync("ROLLBACK");
+      throw error;
+    }
+  }
+}
 export interface Database {
   execSync(sql: string): void;
   runSync(sql: string, ...params: (string | number)[]): unknown;
@@ -21,6 +52,7 @@ export interface Database {
 }
 export function repository(db: Database) {
   db.execSync(schema);
+  migrate(db);
   const rows = <T>(table: "schools" | "profiles" | "teams"): T[] =>
     db
       .getAllSync<{ data: string }>(`SELECT data FROM ${table} ORDER BY rowid`)
@@ -85,6 +117,25 @@ export function repository(db: Database) {
       throw error;
     }
   };
+  const revisionsFor = (matchId: string) => {
+    const revisions = db
+      .getAllSync<{
+        created_at: string;
+        reason: string;
+        previous_data: string;
+        revised_data: string;
+      }>(
+        "SELECT created_at,reason,previous_data,revised_data FROM event_revisions WHERE match_id=? ORDER BY id",
+        matchId,
+      )
+      .map((row) => ({
+        createdAt: row.created_at,
+        reason: row.reason,
+        previous: JSON.parse(row.previous_data),
+        revised: JSON.parse(row.revised_data),
+      }));
+    return revisions.length ? { revisions } : {};
+  };
   const snapshot = (matchId?: string): Backup => {
     const allMatches = db
       .getAllSync<{ data: string }>("SELECT data FROM matches ORDER BY rowid")
@@ -113,6 +164,7 @@ export function repository(db: Database) {
             event: JSON.parse(row.data),
             undone: !!row.undone,
           })),
+        ...revisionsFor(match.id),
       })),
       preferences: matchId
         ? []
@@ -149,6 +201,15 @@ export function repository(db: Database) {
             archive.match.id,
             JSON.stringify(row.event),
             row.undone ? 1 : 0,
+          );
+        for (const r of archive.revisions ?? [])
+          db.runSync(
+            "INSERT INTO event_revisions(match_id,created_at,reason,previous_data,revised_data) VALUES (?,?,?,?,?)",
+            archive.match.id,
+            r.createdAt,
+            r.reason,
+            JSON.stringify(r.previous),
+            JSON.stringify(r.revised),
           );
       }
       for (const pref of plan.preferences)
@@ -323,6 +384,8 @@ export function repository(db: Database) {
             "null",
             "lastMatch",
           );
+        // Revisions reference the match; without this a corrected match could never be deleted.
+        db.runSync("DELETE FROM event_revisions WHERE match_id=?", matchId);
         db.runSync("DELETE FROM events WHERE match_id=?", matchId);
         db.runSync("DELETE FROM matches WHERE id=?", matchId);
         db.execSync("COMMIT");
