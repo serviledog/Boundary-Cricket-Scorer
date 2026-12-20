@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Boundary Cricket · Live scores</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <a href="/"
+        ><img src="/logo.png" width="48" height="48" alt="" />Boundary
+        Cricket</a
+      ><span>School cricket · Live scores</span>
+    </header>
+    <main>
+      <p><a href="/app/">Open the full Boundary Cricket app</a> · Score matches offline on iPhone, iPad or computer.</p>
+      <form id="code-form"><label for="directory-code">Enter a school or scorer code</label><div class="code-entry"><input id="directory-code" type="text" autocomplete="off" placeholder="SCH-… / SCR-… / BC-LIVE"/><button type="submit">Find matches</button></div><p id="code-error" role="status"></p></form>
+      <p id="connection" role="status">Connecting…</p>
+      <section id="content"></section>
+    </main>
+    <footer>
+      Read-only spectator view · Scores are supplied by the match scorer.
+    </footer>
+  </body>
+</html>

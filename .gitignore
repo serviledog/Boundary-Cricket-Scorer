@@ -1,0 +1,38 @@
+# Dependencies and generated native/web output
+node_modules/
+.expo/
+dist/
+android/
+ios/
+firebase/public/app/
+.firebase/
+
+# Local toolchains, caches and build logs (multi-GB; never commit)
+.local-build-tools/
+*.log
+
+# Built APKs, backups and release bundles (publish via GitHub Releases instead)
+artifacts/
+tmp/
+output/
+
+# Separate projects and third-party reference material
+headunit-launcher/
+design-references/
+
+# Tool/editor scratch folders
+.basalt/
+.agents/
+.aws/
+.codex/
+.appblink/
+.vscode/
+.claude/settings.local.json
+
+# Secrets and signing material
+*.keystore
+*.jks
+keystore.properties
+local.properties
+.env
+.env.*

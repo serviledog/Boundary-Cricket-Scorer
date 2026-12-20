@@ -1,0 +1,68 @@
+{
+  "canvas": {
+    "width": 400,
+    "height": 860,
+    "units": "logical design units; illustrative, not measured Honor viewport"
+  },
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32
+  ],
+  "inset": 16,
+  "minimumTouchTarget": 48,
+  "radius": {
+    "button": 12,
+    "card": 16,
+    "field": 10
+  },
+  "lightColors": {
+    "bg": "#F1F4F8",
+    "card": "#FFFFFF",
+    "ink": "#162B40",
+    "muted": "#506277",
+    "line": "#CED8E3",
+    "blue": "#164FC4",
+    "tint": "#E8F0FF",
+    "danger": "#AC2439"
+  },
+  "darkColors": {
+    "bg": "#101923",
+    "card": "#1B2938",
+    "ink": "#F2F6FC",
+    "muted": "#B0C1D5",
+    "line": "#43556A",
+    "primary": "#A5C7FF",
+    "onPrimary": "#10243F",
+    "tint": "#283E5C"
+  },
+  "blackColors": {
+    "bg": "#000000",
+    "card": "#111111",
+    "ink": "#FFFFFF"
+  },
+  "typography": {
+    "screenHeading": 23,
+    "sectionHeading": 19,
+    "body": 16,
+    "input": 17,
+    "support": 14,
+    "score": 48
+  },
+  "fontScale": {
+    "menus": {
+      "default": 1,
+      "min": 0.75,
+      "max": 1.25
+    },
+    "liveScoring": {
+      "default": 1,
+      "min": 0.75,
+      "max": 1.25
+    },
+    "step": 0.05
+  }
+}

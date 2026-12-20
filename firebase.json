@@ -1,0 +1,103 @@
+{
+  "database": {
+    "rules": "firebase/database.rules.json"
+  },
+  "hosting": {
+    "public": "firebase/public",
+    "ignore": [
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://*.firebaseio.com https://*.firebasedatabase.app; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+          }
+        ]
+      },
+      {
+        "source": "config.json",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      },
+      {
+        "source": "**/*.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "**/*.{js,mjs}",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/app/**",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.firebaseio.com https://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+          }
+        ]
+      },
+      {
+        "source": "/app/sw.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          },
+          {
+            "key": "Service-Worker-Allowed",
+            "value": "/app/"
+          }
+        ]
+      }
+    ],
+    "rewrites": [
+      {
+        "source": "/m/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/school/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/scorer/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/code/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/app/**",
+        "destination": "/app/index.html"
+      }
+    ],
+    "site": "boundary-cricket-scorer"
+  }
+}

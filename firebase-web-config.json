@@ -1,0 +1,12 @@
+{
+  "projectId": "boundary-cricket-live-us",
+  "appId": "1:176891138490:web:4764fb03a68e16ca730d83",
+  "databaseURL": "https://boundary-cricket-live-us-default-rtdb.firebaseio.com",
+  "storageBucket": "boundary-cricket-live-us.firebasestorage.app",
+  "apiKey": "AIzaSyAohng4B3i-Rm1kcf4yclephFVWj4D-qPw",
+  "authDomain": "boundary-cricket-live-us.firebaseapp.com",
+  "messagingSenderId": "176891138490",
+  "projectNumber": "176891138490",
+  "version": "2",
+  "siteURL": "https://boundary-cricket-scorer.web.app"
+}
